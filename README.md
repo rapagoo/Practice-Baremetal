@@ -54,6 +54,21 @@
 - [ ] `_write` 구현 + newlib-nano로 `printf` 연결 (`_sbrk`, 힙과 링커 스크립트 관계)
 - [ ] [Practice-C-Cpp](https://github.com/rapagoo/Practice-C-Cpp)의 `uart_cli` hw 계층을 이 드라이버로 교체
 
+### 05. SPI + DMA (대상: SPI NOR Flash, Winbond W25Q 시리즈)
+- [ ] SPI 핀 AF 설정, `CR1`(모드·클럭 분주·마스터), 폴링 송수신으로 JEDEC ID 읽기
+- [ ] RM0383 DMA 스트림·채널 매핑 표에서 SPI TX/RX 스트림 확인
+- [ ] DMA로 페이지 읽기/쓰기, 전송 완료 인터럽트 처리
+- [ ] 로직 애널라이저로 CS·SCK·MOSI·MISO 파형 캡처, 폴링 대비 CPU 점유 비교
+- [ ] 6단계에서 펌웨어 이미지 저장소로 재사용할 수 있게 API 정리
+
+### 06. UART 부트로더
+- [ ] Flash 섹터 구성(16KB·64KB·128KB) 확인 후 부트로더 / 앱 영역 분할, 링커 스크립트 2개로 분리
+- [ ] UART 수신 프로토콜 설계 (AN3155 참고): 헤더, 길이, 데이터, 응답
+- [ ] Flash 지우기 / 쓰기 절차 구현 (unlock → erase → program → lock)
+- [ ] 하드웨어 CRC 유닛으로 이미지 검증
+- [ ] 앱 점프: MSP 설정, `VTOR` 재배치, 리셋 핸들러 호출
+- [ ] 확장: 버튼으로 부트로더 진입, A/B 슬롯과 롤백
+
 ## 폴더 구조
 
 ```text
@@ -77,6 +92,18 @@ docs/
 | DS10314 | STM32F411 데이터시트 — 핀 배치, 대체 기능(AF) 표, 전기적 특성 |
 | PM0214 | Cortex-M4 프로그래밍 매뉴얼 — 예외 모델, NVIC, SysTick |
 | UM1724 | Nucleo-64 보드 사용자 매뉴얼 — LED·버튼·ST-LINK VCP 연결 |
+| AN4031 | STM32F2/F4/F7 DMA 컨트롤러 사용 가이드 (5단계) |
+| AN2606 | STM32 내장 시스템 메모리 부트로더 (6단계 설계 참고) |
+| AN3155 | 내장 부트로더의 USART 프로토콜 (6단계 프로토콜 설계 참고) |
+
+## 학습 자료
+
+| 자료 | 활용 단계 | 내용 |
+|---|---|---|
+| Memfault *Interrupt* 블로그 — "From Zero to main()" 연재 | 1단계 | 리셋부터 `main()`까지: 스타트업 코드, 링커 스크립트, `.data`/`.bss` 초기화 |
+| Memfault *Interrupt* 블로그 — "How to Write a Bootloader from Scratch" | 6단계 | 부트로더 / 앱 분리, 점프, 벡터 테이블 재배치 |
+| Miro Samek, *Modern Embedded Systems Programming* (YouTube) | 1~4단계 | 베어메탈 스타트업, 인터럽트, 레지스터 수준 설명 |
+| Winbond W25Q 시리즈 데이터시트 | 5단계 | SPI NOR Flash 명령, 타이밍 |
 
 ## 배운 점
 
