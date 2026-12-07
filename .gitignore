@@ -1,0 +1,14 @@
+# 빌드 산출물
+build/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+*.lst
+
+# 에디터 / OS
+.vscode/
+.idea/
+.DS_Store
