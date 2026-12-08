@@ -40,11 +40,26 @@
 - Thumb 비트: Cortex-M은 Thumb 명령만 실행하므로 함수 주소 최하위 비트가 1이어야 함. 컴파일러가 자동으로 붙임 (`Reset_Handler` `0x08000008` → 벡터 값 `0x08000009`)
 
 ### main.c
-<!-- 작성 후 기록 -->
+- 순서: `RCC_AHB1ENR |= (1U << 0)` (GPIOA 클럭) → `MODER5`를 `&= ~(3U << 10)` 후 `|= (1U << 10)` (출력) → `BSRR` bit 5 / bit 21로 켜기/끄기
+- 지연은 `volatile` 카운터 루프 (`-O0`, HSI 16MHz 기준 `delay(1000000)`). 정확한 시간은 3단계 SysTick에서
+
+### Makefile
+- `make`: `build/app.elf` → `build/app.bin` (+ `build/app.map`, 크기 출력)
+- `make flash`: `openocd -f board/st_nucleo_f4.cfg -c "program build/app.elf verify reset exit"`
+- `make clean`: `build/` 삭제
+- 레시피 재료 = 명령이 읽는 파일. `build/app.bin`과 `flash`는 `build/app.elf`에 의존
+- WSL 환경: 보드는 `usbipd attach --wsl --busid <id>`로 연결. `60-openocd.rules` + `plugdev` 그룹으로 sudo 없이 접근
 
 ## 확인 결과
 <!-- 로그, objdump/map 출력, 파형 캡처 등 -->
-<!-- 기록할 것: objdump -h (.isr_vector @ 0x08000000, .data VMA/LMA), nm 심볼 주소, GDB x/2wx 0x08000000, 보드에서 LED 동작 -->
+<!-- 기록할 것: objdump -h (.isr_vector @ 0x08000000, .data VMA/LMA), nm 심볼 주소, GDB x/2wx 0x08000000 -->
+
+### 보드 동작
+- `make flash` 결과: `device id = 0x10006431` (F411), `flash size = 512 KiB`, `** Verified OK **`
+- 바이너리 크기: text 228 B, data 0, bss 0
+- LD2(PA5) 깜빡임 확인
+- 공장 데모도 LD2를 깜빡이므로 `delay` 값을 바꿔 재플래시 → 깜빡임 속도가 바뀌는 것으로 직접 작성한 코드임을 확인
+- 플래시 직전 이전 펌웨어 상태: `pc: 0x08002324 msp: 0x20020000` (우리 코드는 `0x080000e4`에서 끝나므로 이전 펌웨어. 초기 MSP는 동일하게 RAM 끝)
 
 ## 일부러 고장 내 보기
 <!-- .data 복사 제거 시 초기화된 전역 변수 관찰 -->

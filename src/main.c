@@ -19,8 +19,8 @@ int main(void)
     /* 3. 깜빡이기 */
     while (1) {
         GPIOA_BSRR = (1U << 5);   /* 켜기 */
-        delay(500000);
+        delay(1000000);
         GPIOA_BSRR = (1U << 21);   /* 끄기 */
-        delay(500000);
+        delay(1000000);
     }
 }
