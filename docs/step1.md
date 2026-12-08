@@ -1,19 +1,57 @@
 # Step 1
 
 ## 목표
+- CubeMX·HAL·CMSIS 없이 리셋 직후부터 `main()`까지의 과정을 직접 구성한다.
+- 링커 스크립트(`linker.ld`)로 FLASH/RAM 배치와 `.data`/`.bss` 경계 심볼을 정의한다.
+- `startup.c`에서 벡터 테이블과 `Reset_Handler`(.data 복사 → .bss 0 초기화 → `main()`)를 작성한다.
+- 레지스터 직접 접근으로 LD2(PA5)를 깜빡인다.
 
 ## 참고한 문서 섹션
 | 문서 | 섹션 | 확인한 내용 |
 |---|---|---|
 | RM0383 | 3.3, Table 4 (Flash module organization) | Main memory = Sector 0~7, `0x08000000`~`0x0807FFFF`, 512KB (16K×4 + 64K + 128K×3) → `linker.ld` FLASH |
 | RM0383 | 2.3.1 Embedded SRAM | SRAM 128KB, 시작 `0x20000000` → `linker.ld` RAM, `_estack` = `0x20020000` |
+| RM0383 | 6.3.9 RCC_AHB1ENR | bit 0 `GPIOAEN` = GPIOA 클럭 활성화 |
+| RM0383 | 8.4.1 GPIOx_MODER | PA5 = `MODER5` bit 11:10, `01` = General purpose output. 리셋 값이 0이 아님(PA13/PA14 = SWD) → `=` 대신 `&= ~` / `|=`로 해당 비트만 변경 |
+| RM0383 | 8.4.7 GPIOx_BSRR | bit 5 `BS5` = PA5 set(HIGH), bit 21 `BR5` = PA5 reset(LOW). 0을 쓴 비트는 무시되므로 `=`로 써도 다른 핀에 영향 없음 |
 
 ## 구현 메모
 
+### linker.ld
+- `MEMORY`: FLASH `0x08000000` 512K, RAM `0x20000000` 128K
+- `_estack = ORIGIN(RAM) + LENGTH(RAM)` → `0x20020000` (스택은 RAM 끝에서 아래로 자람)
+- 섹션 배치 (먼저 쓴 섹션이 앞에 놓임)
+
+| 섹션 | 내용 | VMA (실행) | LMA (저장) | 경계 심볼 |
+|---|---|---|---|---|
+| `.isr_vector` | 벡터 테이블 (`KEEP`으로 gc 방지) | FLASH 맨 앞 | 같음 | |
+| `.text` | 코드 + `.rodata`(const) | FLASH | 같음 | |
+| `.data` | 초기값 있는 전역 변수 | RAM | FLASH (`> RAM AT > FLASH`) | `_sidata = LOADADDR(.data)`, `_sdata`, `_edata` |
+| `.bss` | 초기값 없는 전역 변수 (+ `COMMON`) | RAM | 저장 안 함 | `_sbss`, `_ebss` |
+
+- `*(이름)` = 컴파일러가 만든 입력 섹션을 모아 담기 / `이름 = .;` = 현재 주소에 심볼 정의 (공간 차지 안 함)
+- Memfault 글은 `.data` 원본 위치로 `_etext`를 쓰지만, `.text` 바로 뒤에 `.data`가 온다는 가정이 필요해서 `LOADADDR(.data)`로 직접 구함
+
+### startup.c
+- `__attribute__((section(".isr_vector")))`로 벡터 테이블을 `.isr_vector` 섹션에 배치 → 링커 스크립트 `KEEP(*(.isr_vector))`와 이름이 정확히 일치해야 함
+- 벡터 테이블: `[0] = &_estack`, `[1] = &Reset_Handler`
+- `Reset_Handler`: `_sidata` → `_sdata`~`_edata` 복사, `_sbss`~`_ebss` 0 초기화, `main()` 호출, 리턴 시 무한 루프
+- 링커 심볼은 값이 아니라 위치만 의미가 있으므로 항상 `&_sdata`처럼 주소로 사용
+- Thumb 비트: Cortex-M은 Thumb 명령만 실행하므로 함수 주소 최하위 비트가 1이어야 함. 컴파일러가 자동으로 붙임 (`Reset_Handler` `0x08000008` → 벡터 값 `0x08000009`)
+
+### main.c
+<!-- 작성 후 기록 -->
+
 ## 확인 결과
 <!-- 로그, objdump/map 출력, 파형 캡처 등 -->
+<!-- 기록할 것: objdump -h (.isr_vector @ 0x08000000, .data VMA/LMA), nm 심볼 주소, GDB x/2wx 0x08000000, 보드에서 LED 동작 -->
 
 ## 일부러 고장 내 보기
+<!-- .data 복사 제거 시 초기화된 전역 변수 관찰 -->
 
 ## 막힌 점
 <!-- 상세 내용은 troubleshooting.md에 번호로 기록 -->
+- [#1](troubleshooting.md) 벡터 테이블 섹션 이름에서 `.` 누락 → 에러 없이 FLASH 맨 앞에 코드가 배치됨
+- [#2](troubleshooting.md) 링커 심볼에 `&` 누락, `_sdata`/`_edata` 혼동 → pointer/integer 비교 경고
+- [#3](troubleshooting.md) 심볼 정의 자리에 섹션 수집 문법(`*(.edata*)`)을 씀
+- [#4](troubleshooting.md) `*(.text)`에 와일드카드 누락

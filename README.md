@@ -14,7 +14,7 @@
 
 | 단계 | 주제 | 핵심 내용 | 상태 | 문서 |
 |---|---|---|---|---|
-| 01 | 리셋 → LED | 링커 스크립트, 벡터 테이블, `Reset_Handler`(.data 복사 / .bss 초기화), GPIO 출력 | ⬜ | [docs/step1.md](docs/step1.md) |
+| 01 | 리셋 → LED | 링커 스크립트, 벡터 테이블, `Reset_Handler`(.data 복사 / .bss 초기화), GPIO 출력 | 🟨 | [docs/step1.md](docs/step1.md) |
 | 02 | 버튼 인터럽트 | SYSCFG·EXTI·NVIC, weak `Default_Handler`, pending 비트 | ⬜ | [docs/step2.md](docs/step2.md) |
 | 03 | SysTick · 클럭 | 1ms 틱, HSI 16MHz → PLL 100MHz, Flash latency, MCO 측정 | ⬜ | [docs/step3.md](docs/step3.md) |
 | 04 | USART2 | 폴링 송신 → 인터럽트 + 링 버퍼 수신, BRR 계산, `printf` 리타깃 | ⬜ | [docs/step4.md](docs/step4.md) |
