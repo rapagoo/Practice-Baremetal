@@ -14,7 +14,7 @@
 
 | 단계 | 주제 | 핵심 내용 | 상태 | 문서 |
 |---|---|---|---|---|
-| 01 | 리셋 → LED | 링커 스크립트, 벡터 테이블, `Reset_Handler`(.data 복사 / .bss 초기화), GPIO 출력 | 🟨 | [docs/step1.md](docs/step1.md) |
+| 01 | 리셋 → LED | 링커 스크립트, 벡터 테이블, `Reset_Handler`(.data 복사 / .bss 초기화), GPIO 출력 | ✅ | [docs/step1.md](docs/step1.md) |
 | 02 | 버튼 인터럽트 | SYSCFG·EXTI·NVIC, weak `Default_Handler`, pending 비트 | ⬜ | [docs/step2.md](docs/step2.md) |
 | 03 | SysTick · 클럭 | 1ms 틱, HSI 16MHz → PLL 100MHz, Flash latency, MCO 측정 | ⬜ | [docs/step3.md](docs/step3.md) |
 | 04 | USART2 | 폴링 송신 → 인터럽트 + 링 버퍼 수신, BRR 계산, `printf` 리타깃 | ⬜ | [docs/step4.md](docs/step4.md) |
@@ -22,6 +22,8 @@
 | 06 | UART 부트로더 | Flash 영역 분할, 수신 → 기록 → CRC 검증 → 앱 점프 | ⬜ | |
 
 ⬜ 예정 · 🟨 진행 중 · ✅ 완료
+
+> 이후 계획: 3~4단계 이후 이 저장소의 링커 스크립트·`startup.c`·드라이버 위에 FreeRTOS를 올리는 실습을 별도 저장소에서 진행 (SysTick·PendSV·SVC, 작업별 스택, 힙 배치 확인)
 
 ## 단계별 체크리스트
 
@@ -31,8 +33,8 @@
 - [x] 벡터 테이블: [0] 초기 SP, [1] `Reset_Handler`
 - [x] `Reset_Handler`: `.data` 복사 → `.bss` 0 초기화 → `main()`
 - [x] RCC로 GPIOA 클럭 활성화, `MODER` 출력 설정, `BSRR`로 토글
-- [ ] 확인: `objdump -h`, `.map`의 VMA/LMA, GDB로 `0x08000000` 첫 8바이트 확인
-- [ ] 일부러 고장 내 보기: `.data` 복사 제거 시 초기화된 전역 변수 관찰
+- [x] 확인: `objdump -h`, `.map`의 VMA/LMA, GDB로 `0x08000000` 첫 8바이트 확인
+- [x] 일부러 고장 내 보기: `.data` 복사 제거 시 초기화된 전역 변수 관찰
 
 ### 02. 버튼 인터럽트 (B1 = PC13, active low)
 - [ ] SYSCFG 클럭 활성화, `EXTICR`로 PC13 → EXTI13 연결
@@ -108,3 +110,12 @@ docs/
 ## 배운 점
 
 > 단계를 마칠 때마다 채웁니다.
+
+### 01. 리셋 → LED
+- CPU가 리셋 시 스스로 하는 일은 벡터 테이블 `[0]`→MSP, `[1]`→PC 로드뿐. `main()` 전의 C 환경(.data 복사, .bss 0 초기화)은 스타트업 코드의 몫
+- 링커 스크립트는 섹션 배치(`*(...)`)와 위치 심볼(`이름 = .;`)로 `startup.c`와 연결됨. 이름이 한 글자만 달라도 에러 없이 잘못 배치될 수 있어 `objdump -h`로 확인하는 습관이 필요
+- `.data`는 VMA(RAM)와 LMA(FLASH)가 다르고, 복사를 빼면 초기값이 RAM에 오지 않음. 리셋은 RAM을 지우지 않아 이런 버그가 개발 중엔 숨을 수 있음
+- Thumb 비트: 벡터의 함수 주소 LSB = 1 → xPSR.T. 컴파일러가 자동으로 붙임
+- 레지스터는 메모리 주소에 있는 스위치 판. 공유 레지스터는 `|=` / `&= ~`로 해당 비트만, `BSRR`처럼 쓰기 전용 set/reset 레지스터는 `=`로
+- 결과가 기대와 같아 보여도 내 변경 때문인지 확인 (delay 값 변경, 크기·주소 변화, `0xDEADBEEF` 심기)
+- 상세: [docs/step1.md](docs/step1.md), [docs/troubleshooting.md](docs/troubleshooting.md)

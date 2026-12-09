@@ -98,8 +98,73 @@ xPSR: 0x01000000 pc: 0x08000008 msp: 0x20020000
 - `keep_alive() was not invoked ...`: `continue` 중 응답 지연 경고 (WSL + usbipd 경유). 필요 시 GDB `set remotetimeout 10`
 - 실행 중에는 GDB 명령이 입력되지 않음 → `Ctrl+C`로 먼저 정지
 
+### .data / .bss 배치 (전역 변수 추가 후)
+`main.c`에 `int counter = 5;`(→ `.data`), `int zero_var;`(→ `.bss`) 추가, 루프에서 둘 다 `++`
+
+```
+$ arm-none-eabi-size build/app.elf
+   text    data     bss     dec     hex
+    256       4       4     264     108
+```
+- `int` = 4바이트(32비트 CPU) → data 4, bss 4
+- FLASH 사용량 = text + data = 260 (GDB `load size 260`과 일치), RAM 사용량 = data + bss = 8 (스택 제외)
+
+```
+$ arm-none-eabi-objdump -h build/app.elf
+Idx Name          Size      VMA       LMA
+  2 .data         00000004  20000000  08000100   CONTENTS, ALLOC, LOAD, DATA
+  3 .bss          00000004  20000004  08000104   ALLOC
+```
+- `.data`: VMA(RAM) ≠ LMA(FLASH) → `> RAM AT > FLASH` 결과. LMA `0x08000100` = `.text` 끝(`0x08000008 + 0xf8`)
+- `.bss`: `ALLOC`만 있음(CONTENTS/LOAD 없음) → FLASH에 저장하지 않음. 표시된 LMA는 의미 없음
+
+```
+$ arm-none-eabi-nm -n build/app.elf
+08000100 A _sidata
+20000000 D _sdata / counter
+20000004 D _edata
+20000004 B _sbss / zero_var
+20000008 B _ebss
+```
+
+**정상 동작 확인 (GDB)**
+- `x/wx 0x08000100` → `0x00000005` (FLASH의 초기값 원본)
+- `monitor reset halt` 직후 RAM: `counter = 0x51(81)`, `zero_var = 0x4c(76)` → 리셋 전 실행이 남긴 값. **리셋으로는 RAM이 지워지지 않음**
+- `main` 이후 루프 12회 실행 시점: `counter = 17`, `zero_var = 12` → 차이 5 = 각각 5와 0에서 출발 (복사·초기화 정상)
+
 ## 일부러 고장 내 보기
-<!-- .data 복사 제거 시 초기화된 전역 변수 관찰 -->
+
+### 실험: `Reset_Handler`에서 `.data` 복사 제거
+- `startup.c`의 `.data` 복사 루프를 주석 처리 (`.bss` 0 초기화는 유지)
+- 빌드 결과 text 256 → 204 (복사 코드 52바이트 제거), `.data` LMA `0x08000100` → `0x080000cc`
+- 리셋해도 RAM이 남아 있어 결과가 우연히 맞을 수 있으므로, GDB로 RAM에 `0xDEADBEEF`를 심은 뒤 리셋
+
+```
+(gdb) load
+(gdb) set {int}0x20000000 = 0xDEADBEEF
+(gdb) set {int}0x20000004 = 0xDEADBEEF
+(gdb) monitor reset halt
+(gdb) continue                      # main 도착
+(gdb) print/x counter
+$5 = 0xdeadbeef
+(gdb) print/x zero_var
+$6 = 0x0
+(gdb) x/wx 0x080000cc
+0x80000cc:      0x00000005
+```
+
+### 결과
+| | 정상 | 복사 제거 |
+|---|---|---|
+| `main` 도착 시 `counter` | `5` | `0xdeadbeef` (RAM 쓰레기 값 그대로) |
+| `main` 도착 시 `zero_var` | `0` | `0` (.bss 초기화는 유지했으므로 정상) |
+| FLASH의 초기값 원본 | `5` | `5` (원본은 그대로, 복사만 안 됨) |
+
+### 배운 점
+- `int counter = 5;`의 5는 컴파일러가 FLASH(LMA)에 넣어 둘 뿐이고, RAM(VMA)으로 옮기는 것은 `Reset_Handler`의 일. PC에서는 C 런타임(crt0)이 하던 일
+- `.data`(복사)와 `.bss`(0 초기화)는 별개로 처리됨
+- 리셋은 RAM을 지우지 않으므로, 복사가 빠져도 개발 중(리셋만 반복)에는 직전 값이 남아 버그가 숨을 수 있음. 전원을 껐다 켤 때만 드러날 수 있음 → 알려진 값(`0xDEADBEEF`)을 심어 검증
+- 실험 후 `startup.c` 원복 (커밋된 버전과 동일), 정상 버전 재플래시
 
 ## 막힌 점
 <!-- 상세 내용은 troubleshooting.md에 번호로 기록 -->
@@ -108,4 +173,7 @@ xPSR: 0x01000000 pc: 0x08000008 msp: 0x20020000
 - [#3](troubleshooting.md) 심볼 정의 자리에 섹션 수집 문법(`*(.edata*)`)을 씀
 - [#4](troubleshooting.md) `*(.text)`에 와일드카드 누락
 - [#5](troubleshooting.md) `monitor reset halt` 후 GDB `info registers`가 리셋 전 값을 보여 줌
-- [#6](troubleshooting.md) 다음 날 OpenOCD `Error: open failed` (usbipd 연결 해제)
+- [#6](troubleshooting.md) 다음 날 OpenOCD `Error: open failed` (usbipd 연결 해제 / 윈도우는 `Attached`인데 WSL엔 없음)
+- [#7](troubleshooting.md) OpenOCD 실행 중 `make flash` → `OpenOCD init failed`
+- [#8](troubleshooting.md) OpenOCD 재시작 후 GDB `"monitor" command not supported by this target`
+- [#9](troubleshooting.md) 소스 수정 후 `load`했는데 변화 없음 (주석 처리 누락, 빌드 전 파일)
