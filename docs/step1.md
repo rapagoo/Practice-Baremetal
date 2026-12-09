@@ -61,6 +61,43 @@
 - 공장 데모도 LD2를 깜빡이므로 `delay` 값을 바꿔 재플래시 → 깜빡임 속도가 바뀌는 것으로 직접 작성한 코드임을 확인
 - 플래시 직전 이전 펌웨어 상태: `pc: 0x08002324 msp: 0x20020000` (우리 코드는 `0x080000e4`에서 끝나므로 이전 펌웨어. 초기 MSP는 동일하게 RAM 끝)
 
+### GDB 확인
+환경: 터미널 1 `openocd -f board/st_nucleo_f4.cfg`, 터미널 2 `gdb-multiarch build/app.elf` → `target extended-remote :3333`
+
+**벡터 테이블 (칩 FLASH에서 직접 읽음)**
+```
+(gdb) x/2wx 0x08000000
+0x8000000 <vector_table>:       0x20020000      0x08000009
+```
+- `[0]` = `_estack` (`0x20020000`), `[1]` = `Reset_Handler` (`0x08000008`) + Thumb 비트 → `objdump`로 파일에서 본 값과 동일
+
+**리셋 직후 레지스터** (`monitor reset halt` 시 OpenOCD 출력)
+```
+xPSR: 0x01000000 pc: 0x08000008 msp: 0x20020000
+```
+- CPU가 벡터 테이블 `[0]`을 MSP로, `[1]`에서 Thumb 비트를 뗀 값을 PC로 로드 → `Reset_Handler` 첫 명령에서 정지
+- 같은 시점 GDB `info registers`는 이전 값을 보여 줌 → [troubleshooting #5](troubleshooting.md)
+
+**Reset_Handler → main 진입, 한 줄씩 실행**
+- `break main` → `continue` → `main () at src/main.c:13`에서 정지 (`.data` 복사 / `.bss` 초기화 후 `main` 호출 확인)
+- `next`로 한 줄씩 실행: 21번 줄(`BSRR = 1U << 5`) 실행 시 LD2 켜짐, 23번 줄(`BSRR = 1U << 21`) 실행 시 LD2 꺼짐 확인
+- C 한 줄을 `next`할 때 `halted: PC: ...`가 여러 번 찍힘 → C 한 줄 = 기계어 명령 여러 개
+
+**RCC_AHB1ENR**
+```
+(gdb) x/wx 0x40023830
+0x40023830:     0x00000001
+```
+- bit 0 `GPIOAEN` = 1 (13번 줄 실행 후)
+
+**스택 사용량**
+- `main` → `delay` 실행 중 `sp = 0x2001ffd8` → `0x20020000 - 0x2001ffd8 = 0x28` (40바이트). 스택이 RAM 끝에서 아래로 자람
+
+**참고 메시지 (무시 가능)**
+- `Unable to match requested speed ...`: SWD 클럭 자동 조정
+- `keep_alive() was not invoked ...`: `continue` 중 응답 지연 경고 (WSL + usbipd 경유). 필요 시 GDB `set remotetimeout 10`
+- 실행 중에는 GDB 명령이 입력되지 않음 → `Ctrl+C`로 먼저 정지
+
 ## 일부러 고장 내 보기
 <!-- .data 복사 제거 시 초기화된 전역 변수 관찰 -->
 
@@ -70,3 +107,5 @@
 - [#2](troubleshooting.md) 링커 심볼에 `&` 누락, `_sdata`/`_edata` 혼동 → pointer/integer 비교 경고
 - [#3](troubleshooting.md) 심볼 정의 자리에 섹션 수집 문법(`*(.edata*)`)을 씀
 - [#4](troubleshooting.md) `*(.text)`에 와일드카드 누락
+- [#5](troubleshooting.md) `monitor reset halt` 후 GDB `info registers`가 리셋 전 값을 보여 줌
+- [#6](troubleshooting.md) 다음 날 OpenOCD `Error: open failed` (usbipd 연결 해제)
