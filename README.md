@@ -26,11 +26,11 @@
 ## 단계별 체크리스트
 
 ### 01. 리셋 → LED (LD2 = PA5)
-- [ ] 링커 스크립트: `MEMORY`(FLASH `0x08000000` 512K, RAM `0x20000000` 128K), `.isr_vector` / `.text` / `.data` / `.bss`
-- [ ] `.data`의 LMA(FLASH)와 VMA(RAM)를 분리하고, 경계 심볼을 `Reset_Handler`에서 사용
-- [ ] 벡터 테이블: [0] 초기 SP, [1] `Reset_Handler`
-- [ ] `Reset_Handler`: `.data` 복사 → `.bss` 0 초기화 → `main()`
-- [ ] RCC로 GPIOA 클럭 활성화, `MODER` 출력 설정, `BSRR`로 토글
+- [x] 링커 스크립트: `MEMORY`(FLASH `0x08000000` 512K, RAM `0x20000000` 128K), `.isr_vector` / `.text` / `.data` / `.bss`
+- [x] `.data`의 LMA(FLASH)와 VMA(RAM)를 분리하고, 경계 심볼을 `Reset_Handler`에서 사용
+- [x] 벡터 테이블: [0] 초기 SP, [1] `Reset_Handler`
+- [x] `Reset_Handler`: `.data` 복사 → `.bss` 0 초기화 → `main()`
+- [x] RCC로 GPIOA 클럭 활성화, `MODER` 출력 설정, `BSRR`로 토글
 - [ ] 확인: `objdump -h`, `.map`의 VMA/LMA, GDB로 `0x08000000` 첫 8바이트 확인
 - [ ] 일부러 고장 내 보기: `.data` 복사 제거 시 초기화된 전역 변수 관찰
 
